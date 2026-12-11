@@ -1,10 +1,17 @@
-import re
+"""
+handle_config.py - load and validate the YAML config.
+
+The YAML holds every input path, the PLACEMENT (column position) of the four matching fields in the
+Excel sheet, and a few options. `load_valid_config` returns a `Config`, or raises a clear error.
+"""
 from dataclasses import dataclass
 from pathlib import Path
-
 import yaml
+from openpyxl.utils import column_index_from_string  # openpyxl is already needed to read the Excel
 
+# The four fields read from the matching Excel (by column position, never by header text)
 COLUMN_KEYS = ("src_layer", "src_field", "tgt_layer", "tgt_field")
+# Excel cell values that are treated as empty (lower case); the config can add more
 DEFAULT_IGNORE = {"", "nan", "none", "null", "-", "n/a", "na"}
 
 
@@ -13,37 +20,51 @@ DEFAULT_IGNORE = {"", "nan", "none", "null", "-", "n/a", "na"}
 # --------------------------------------------------------------------------- #
 @dataclass
 class Config:
-    template: Path
-    source: Path
-    matching: Path
-    output: Path
-    sheet: str | int
+    """Validated run configuration."""
+    template: Path               # template .gdb (target structure)
+    source: Path                 # a file, a .gdb, or a directory searched recursively
+    matching: Path               # the matching Excel file
+    output: Path                 # new .gdb to create
+    sheet: str | int             # sheet name, or 0-based sheet index
     first_data_row: int          # 1-based Excel row number of the first data row
     columns: dict                # {"src_layer": 0-based index, ...}
-    ffill_layers: bool
-    ignore_values: set
-    assume_crs: str | None
-    log_file: Path | None
+    ffill_layers: bool           # fill blank / merged layer cells from the row above
+    ignore_values: set           # lower-case cell values treated as empty
+    assume_crs: str | None       # CRS for sources that have none
+    log_file: Path | None        # optional log file path
 
 
 def col_to_index(value) -> int:
-    """Excel placement -> 0-based index. Accepts a letter ('A', 'AB') or a 1-based number (1, '3')."""
-    s = str(value).strip()
+    """Excel placement -> 0-based index. Accepts a letter ('A', 'AB') or a 1-based number (1, '3').
+
+    Examples: 'A' -> 0, 'b' -> 1, 'AA' -> 26, 3 -> 2.
+    Raises ValueError for anything else (empty, 0, 'A1', True...).
+    """
+    # YAML turns a bare y / n / yes / no into True / False, which is never a column
     if isinstance(value, bool):
         raise ValueError(f"invalid column placement: {value!r}")
-    if s.isdigit() and int(s) >= 1:
-        return int(s) - 1
-    if re.fullmatch(r"[A-Za-z]{1,3}", s):
-        n = 0
-        for ch in s.upper():
-            n = n * 26 + (ord(ch) - 64)
-        return n - 1
-    raise ValueError(f"invalid column placement: {value!r} (use a letter like 'B' or a number like 2)")
+
+    text = str(value).strip().upper()
+    try:
+        number = int(text) if text.isdigit() else column_index_from_string(text)  # 1-based
+    except ValueError:
+        number = 0
+    if number < 1:
+        raise ValueError(f"invalid column placement: {value!r} (use a letter like 'B' or a number like 2)")
+    return number - 1
 
 
 def load_valid_config(path: Path) -> Config:
+    """Read the YAML at `path`, validate it and return a Config object.
+    Relative paths in the YAML are resolved relative to the YAML file's folder.
+
+    Raises:
+        FileNotFoundError, FileExistsError or ValueError on any missing or invalid setting.
+    """
 
     def as_path(v, label, must_exist=False) -> Path:
+        """Turns YAML value into a Path (relative to the YAML file)
+        optionally: checks that the path exists."""
         if v is None or str(v).strip() == "":
             raise ValueError(f"'{label}' is missing in the config")
         p = Path(str(v)).expanduser()
@@ -59,7 +80,7 @@ def load_valid_config(path: Path) -> Config:
     with open(path, encoding="utf-8") as fh:
         raw = yaml.safe_load(fh) or {}
 
-    # If confing file is not set correctly
+    # If config file is not set correctly
     if not isinstance(raw, dict):
         raise ValueError("Config root must be a mapping (key: value)")
 
@@ -81,7 +102,7 @@ def load_valid_config(path: Path) -> Config:
     if not matching_excel.is_file():
         raise FileNotFoundError(f"Matching Excel not found: {matching_excel}")
 
-    # Setting an output path
+    # Setting an output path (default: <source folder>/converted.gdb)
     if inputs.get("output"):
         output = as_path(inputs["output"], "inputs.output")
         if output.suffix.lower() != ".gdb":
@@ -101,7 +122,7 @@ def load_valid_config(path: Path) -> Config:
 
     # Getting the columns names based on their placement in the Excel sheet
     columns = {k: col_to_index(placement[k]) for k in COLUMN_KEYS}
-    # Each column can be used for one perpuse
+    # Each column can be used for one purpose
     if len(set(columns.values())) != len(columns):
         raise ValueError("matching.columns: each field must point to a different column")
 
@@ -110,11 +131,12 @@ def load_valid_config(path: Path) -> Config:
     if first_row < 1:
         raise ValueError("matching.first_data_row must be >= 1")
 
+    # Optional settings
     ignore = additional_data.get("ignore_values") or []
     log_file = additional_data.get("log_file")
     assume_crs = additional_data.get("assume_crs")
 
-    # Returning the object with the relevant data for the proccess
+    # Returning the object with the relevant data for the process
     return Config(
         template=template,
         source=source,
