@@ -1,0 +1,14 @@
+certifi==2026.11.20
+et_xmlfile==2.0.0
+geopandas==1.2.1
+numpy==2.5.5
+openpyxl==3.1.5
+packaging==26.4
+pandas==3.1.2
+pyogrio==0.13.0
+pyproj==3.8.0
+python-dateutil==4.0.0
+PyYAML==6.0.4
+shapely==2.2.0
+tzdata==2026.6
+fiona==1.10.1

@@ -1,0 +1,27 @@
+# ---------------------------------------------------------------------------
+# Config for gdb_convert.py      run:  python gdb_convert.py config.yaml
+# Relative paths are resolved relative to THIS file's folder.
+# ---------------------------------------------------------------------------
+inputs:
+  template: /Users/Leehi/mapi_assinmet/Q2/DwgObjects.gdb      # target structure (.gdb folder)
+  source: /Users/Leehi/mapi_assinmet/Q2/ManHole/ManHole.shp               # a file, a .gdb, or a directory (searched recursively)
+  matching: /Users/Leehi/mapi_assinmet/Q2/DATAMATCHING.xlsx     # the matching table
+  output: /Users/Leehi/mapi_assinmet/try_q2/out.gdb        # new .gdb to create (optional; default: <source folder>/converted.gdb)
+
+matching:
+  sheet: מיפוי השדות                  # text = sheet name, number = 0-based sheet index (0 = first sheet)
+  first_data_row: 2                # Excel row number (1-based) of the FIRST data row - rows above are skipped
+  # PLACEMENT of the four fields in the sheet: an Excel letter (A, B, ..., AA) or a 1-based number.
+  # Header texts are never read, so you can rename them freely.
+  columns:
+    src_layer: A
+    src_field: B
+    tgt_layer: F
+    tgt_field: D
+  ffill_layers: false               # fill blank / merged layer cells from the row above
+
+options:
+  assume_crs: EPSG:2039            # CRS for sources that have none (leave empty to disable)
+  overwrite: true                 # replace the output .gdb if it exists
+  log_file:                       # optional; default: <output>.log
+  ignore_values: ["nan", "none", "null", "-", "n/a", "na"]   # cell values treated as empty

@@ -1,0 +1,130 @@
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+COLUMN_KEYS = ("src_layer", "src_field", "tgt_layer", "tgt_field")
+DEFAULT_IGNORE = {"", "nan", "none", "null", "-", "n/a", "na"}
+
+
+# --------------------------------------------------------------------------- #
+# Config (YAML)
+# --------------------------------------------------------------------------- #
+@dataclass
+class Config:
+    template: Path
+    source: Path
+    matching: Path
+    output: Path
+    sheet: str | int
+    first_data_row: int          # 1-based Excel row number of the first data row
+    columns: dict                # {"src_layer": 0-based index, ...}
+    ffill_layers: bool
+    ignore_values: set
+    assume_crs: str | None
+    log_file: Path | None
+
+
+def col_to_index(value) -> int:
+    """Excel placement -> 0-based index. Accepts a letter ('A', 'AB') or a 1-based number (1, '3')."""
+    s = str(value).strip()
+    if isinstance(value, bool):
+        raise ValueError(f"invalid column placement: {value!r}")
+    if s.isdigit() and int(s) >= 1:
+        return int(s) - 1
+    if re.fullmatch(r"[A-Za-z]{1,3}", s):
+        n = 0
+        for ch in s.upper():
+            n = n * 26 + (ord(ch) - 64)
+        return n - 1
+    raise ValueError(f"invalid column placement: {value!r} (use a letter like 'B' or a number like 2)")
+
+
+def load_valid_config(path: Path) -> Config:
+
+    def as_path(v, label, must_exist=False) -> Path:
+        if v is None or str(v).strip() == "":
+            raise ValueError(f"'{label}' is missing in the config")
+        p = Path(str(v)).expanduser()
+        p = p if p.is_absolute() else (base / p)
+        if must_exist and not p.exists():
+            raise FileNotFoundError(f"'{label}' not found: {p}")
+        return p
+
+    # Validate path
+    if not path.is_file():
+        raise FileNotFoundError(f"Config file not found: {path}")
+
+    with open(path, encoding="utf-8") as fh:
+        raw = yaml.safe_load(fh) or {}
+
+    # If confing file is not set correctly
+    if not isinstance(raw, dict):
+        raise ValueError("Config root must be a mapping (key: value)")
+
+    base = path.resolve().parent  # relative paths in the YAML are relative to the YAML file
+
+    # Reads the expected params
+    inputs = raw.get("inputs") or {}
+    matching_data = raw.get("matching") or {}
+    additional_data = raw.get("options") or {}
+
+    # Find and validate the given params
+    template = as_path(inputs.get("template"), "inputs.template", must_exist=True)
+    if not (template.is_dir() and template.suffix.lower() == ".gdb"):
+        raise ValueError(f"Template must be a .gdb folder: {template}")
+
+    source = as_path(inputs.get("source"), "inputs.source", must_exist=True)
+
+    matching_excel = as_path(inputs.get("matching"), "inputs.matching", must_exist=True)
+    if not matching_excel.is_file():
+        raise FileNotFoundError(f"Matching Excel not found: {matching_excel}")
+
+    # Setting an output path
+    if inputs.get("output"):
+        output = as_path(inputs["output"], "inputs.output")
+        if output.suffix.lower() != ".gdb":
+            raise ValueError("inputs.output must end with .gdb")
+    else:
+        output = (source if (source.is_dir() and source.suffix.lower() != ".gdb") else source.parent) / "converted.gdb"
+
+    # Validate path for output
+    if output.exists() and not additional_data.get("overwrite", False):
+        raise FileExistsError(f"{output} exists, set options.overwrite: true")
+
+    # Validating columns for the matching process
+    placement = matching_data.get("columns") or {}
+    missing = [k for k in COLUMN_KEYS if k not in placement]
+    if missing:
+        raise ValueError(f"matching.columns needs exactly {list(COLUMN_KEYS)} but missing: {missing}")
+
+    # Getting the columns names based on their placement in the Excel sheet
+    columns = {k: col_to_index(placement[k]) for k in COLUMN_KEYS}
+    # Each column can be used for one perpuse
+    if len(set(columns.values())) != len(columns):
+        raise ValueError("matching.columns: each field must point to a different column")
+
+    # Getting the relevant placement of the data
+    first_row = int(matching_data.get("first_data_row", 2))
+    if first_row < 1:
+        raise ValueError("matching.first_data_row must be >= 1")
+
+    ignore = additional_data.get("ignore_values") or []
+    log_file = additional_data.get("log_file")
+    assume_crs = additional_data.get("assume_crs")
+
+    # Returning the object with the relevant data for the proccess
+    return Config(
+        template=template,
+        source=source,
+        matching=matching_excel,
+        output=output,
+        sheet=matching_data.get("sheet", 0),
+        first_data_row=first_row,
+        columns=columns,
+        ffill_layers=bool(matching_data.get("ffill_layers", True)),
+        ignore_values=DEFAULT_IGNORE | {str(v).strip().lower() for v in ignore},
+        assume_crs=str(assume_crs).strip() if assume_crs else None,
+        log_file=as_path(log_file, "options.log_file") if log_file else None,
+    )
