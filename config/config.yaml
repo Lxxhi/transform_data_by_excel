@@ -1,12 +1,15 @@
 # ---------------------------------------------------------------------------
-# Config for gdb_convert.py      run:  python gdb_convert.py config.yaml
 # Relative paths are resolved relative to THIS file's folder.
 # ---------------------------------------------------------------------------
 inputs:
-  template: /Users/Leehi/mapi_assinmet/Q2/DwgObjects.gdb      # target structure (.gdb folder)
-  source: /Users/Leehi/mapi_assinmet/Q2/ManHole/ManHole.shp               # a file, a .gdb, or a directory (searched recursively)
-  matching: /Users/Leehi/mapi_assinmet/Q2/DATAMATCHING.xlsx     # the matching table
-  output: /Users/Leehi/mapi_assinmet/try_q2/out.gdb        # new .gdb to create (optional; default: <source folder>/converted.gdb)
+  # target structure (.gdb folder)
+  template:
+  # a file, a .gdb, or a directory (searched recursively)
+  source:
+  # the matching table (excel)
+  matching:
+  # path to a new .gdb to create (optional; default: <source folder>/converted.gdb)
+  output:
 
 matching:
   sheet: מיפוי השדות                  # text = sheet name, number = 0-based sheet index (0 = first sheet)
@@ -18,10 +21,12 @@ matching:
     src_field: B
     tgt_layer: F
     tgt_field: D
-  ffill_layers: false               # fill blank / merged layer cells from the row above
+  ffill_layers: true    # fill blank / merged layer cells from the row above (set false if every row repeats the names)
 
 options:
-  assume_crs: EPSG:2039            # CRS for sources that have none (leave empty to disable)
-  overwrite: true                 # replace the output .gdb if it exists
-  log_file:                       # optional; default: <output>.log
+  target_crs: EPSG:2039          # CRS of the output; every source is reprojected to it (default EPSG:2039)
+  assume_crs: EPSG:2039          # CRS for sources that have none (leave empty to disable)
+  encoding:                      # text encoding of shapefile sources, e.g. cp1255 for Hebrew (empty = automatic)
+  overwrite: true                # replace the output .gdb if it exists
+  log_file: log                     # optional; default: <output>.log
   ignore_values: ["nan", "none", "null", "-", "n/a", "na"]   # cell values treated as empty

@@ -1,16 +1,16 @@
 from __future__ import annotations
-import os
 import sys
 from pathlib import Path
 
-from proccess.match_and_convert import convert
+from process.match_and_convert import convert
 from config.handle_config import load_valid_config
-from proccess.logger import Report, setup_logging
+from process.logger import Report, setup_logging
 
 
 def main() -> int:
-    # Set the config path (first argument, or config.yaml next to this script)
-    config_path = Path(os.path.join(os.path.dirname(__file__), "config/config.yaml"))
+    # Set the config path (first argument, or config/config.yaml next to this script)
+    default_config = Path(__file__).resolve().parent / "config" / "config.yaml"
+    config_path = Path(sys.argv[1]) if len(sys.argv) > 1 else default_config
 
     # Tring to load the needed config
     try:

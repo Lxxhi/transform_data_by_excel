@@ -4,9 +4,13 @@ handle_config.py - load and validate the YAML config.
 The YAML holds every input path, the PLACEMENT (column position) of the four matching fields in the
 Excel sheet, and a few options. `load_valid_config` returns a `Config`, or raises a clear error.
 """
-from dataclasses import dataclass
-from pathlib import Path
+from __future__ import annotations
+
 import yaml
+import codecs
+from pyproj import CRS
+from pathlib import Path
+from dataclasses import dataclass
 from openpyxl.utils import column_index_from_string  # openpyxl is already needed to read the Excel
 
 # The four fields read from the matching Excel (by column position, never by header text)
@@ -30,7 +34,9 @@ class Config:
     columns: dict                # {"src_layer": 0-based index, ...}
     ffill_layers: bool           # fill blank / merged layer cells from the row above
     ignore_values: set           # lower-case cell values treated as empty
+    target_crs: str              # CRS of the output (default EPSG:2039)
     assume_crs: str | None       # CRS for sources that have none
+    encoding: str | None         # text encoding of shapefile sources (e.g. cp1255), None = automatic
     log_file: Path | None        # optional log file path
 
 
@@ -52,6 +58,16 @@ def col_to_index(value) -> int:
     if number < 1:
         raise ValueError(f"invalid column placement: {value!r} (use a letter like 'B' or a number like 2)")
     return number - 1
+
+
+def check_crs(value, label: str) -> str:
+    """Make sure `value` is a CRS that pyproj understands ('EPSG:2039', a WKT...) and return it as text.
+    Done when the config is loaded, so a typo fails at the start and not in the middle of a run."""
+    try:
+        CRS.from_user_input(value)
+    except Exception as exc:  # noqa: BLE001 (pyproj raises its own error types)
+        raise ValueError(f"'{label}' is not a valid CRS: {value!r}") from exc
+    return str(value).strip()
 
 
 def load_valid_config(path: Path) -> Config:
@@ -134,7 +150,24 @@ def load_valid_config(path: Path) -> Config:
     # Optional settings
     ignore = additional_data.get("ignore_values") or []
     log_file = additional_data.get("log_file")
+    if log_file:
+        log_file = Path(str(log_file)).expanduser()
+        if log_file.is_absolute():
+            log_file = log_file
+        else:
+            log_file = (output.parent / log_file.with_suffix(".log") )
+    else:
+        log_file = None
+
     assume_crs = additional_data.get("assume_crs")
+    target_crs = additional_data.get("assume_crs")
+    encoding = additional_data.get("encoding")
+
+    if encoding:
+        try:
+            codecs.lookup(str(encoding))  # raises LookupError for an unknown encoding name
+        except LookupError as exc:
+            raise ValueError(f"options.encoding is not a known text encoding: {encoding!r}") from exc
 
     # Returning the object with the relevant data for the process
     return Config(
@@ -147,6 +180,8 @@ def load_valid_config(path: Path) -> Config:
         columns=columns,
         ffill_layers=bool(matching_data.get("ffill_layers", True)),
         ignore_values=DEFAULT_IGNORE | {str(v).strip().lower() for v in ignore},
-        assume_crs=str(assume_crs).strip() if assume_crs else None,
-        log_file=as_path(log_file, "options.log_file") if log_file else None,
+        target_crs=check_crs(target_crs, "options.target_crs") if target_crs else None,
+        assume_crs=check_crs(assume_crs, "options.assume_crs") if assume_crs else None,
+        encoding=str(encoding).strip() if encoding else None,
+        log_file=log_file
     )
