@@ -204,7 +204,6 @@ def check_encoding(src: pd.DataFrame, label: str, report: Report) -> None:
 
 def check_template_rules(attrs: pd.DataFrame, tgt: dict, report: Report) -> pd.DataFrame:
     """Apply the rules the template layer carries but GDAL does not enforce when writing.
-    (read from the template by read_inputs.read_template_rules; empty when they could not be read)
 
     - text longer than the target field length: truncated + warning
     - required (non-nullable) fields that are NULL or not mapped: warning
@@ -474,7 +473,7 @@ def verify_output_layer(gdb: Path, tgt: dict, target_crs: str, report: Report) -
 
     Args:
         gdb: the output GDB (the temporary one, before it is published).
-        tgt: the template layer info (see read_inputs.read_template).
+        tgt: the template layer info
         target_crs: the CRS the layer must have.
         report: the report object.
     """

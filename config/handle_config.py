@@ -160,7 +160,7 @@ def load_valid_config(path: Path) -> Config:
         log_file = None
 
     assume_crs = additional_data.get("assume_crs")
-    target_crs = additional_data.get("assume_crs")
+    target_crs = additional_data.get("target_crs")
     encoding = additional_data.get("encoding")
 
     if encoding:

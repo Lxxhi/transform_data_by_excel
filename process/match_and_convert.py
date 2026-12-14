@@ -35,7 +35,7 @@ from process.validations import (SYSTEM_FIELDS, align_to_template, build_attribu
                                  check_encoding, check_geometry_compatibility, check_template_rules, clean_cell,
                                  fix_geometries, validate_field_mappings, verify_output_layer)
 
-SOURCE_EXTENSIONS = {".shp", ".gpkg", ".geojson", ".json", ".fgb"}
+SOURCE_EXTENSIONS = {".shp", ".gpkg", ".geojson", ".json", ".fgb", ".dbf", ".csv"}
 log = get_logger()
 
 
@@ -328,7 +328,7 @@ def drop_unused_layers(gdb: Path, used: set[str], report: Report) -> None:
 def convert(cfg: Config, report: Report) -> None:
     """Run the whole conversion.
         Finds the right match between the source and the target, creates an output GDB and convert into it.
-        Will try to delete any unsued layers in thr output from the template.
+        Will try to delete any unused layers in the output from the template.
         The work is done in a temporary GDB that will be replaced by the real output only at the end.
     Args:
         cfg: Config object with the given data.

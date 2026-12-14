@@ -3,12 +3,16 @@
 # ---------------------------------------------------------------------------
 inputs:
   # target structure (.gdb folder)
+  # Ex: /Users/user/folder/template.gdb
   template:
   # a file, a .gdb, or a directory (searched recursively)
+  # Ex: /Users/user/folder/sources_folder or /Users/user/folder/source.shp and more
   source:
   # the matching table (excel)
+  # Ex: /Users/user/folder/matching_excel.xlsx
   matching:
   # path to a new .gdb to create (optional; default: <source folder>/converted.gdb)
+  # Ex: /Users/user/folder/output.gdb
   output:
 
 matching:
